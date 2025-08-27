@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reverse List Highlighter – Preview</title>
+  <style>
+    :root {
+      --gap: 18px;
+      --min-size: 82px; /* min box size; grid scales automatically */
+      --checked: #e24a45; /* red */
+      --unchecked: #d9d9d9; /* light grey */
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      display: grid; place-items: center; min-height: 100vh; background:#fff; color:#111;
+    }
+    .wrap { width: min(92vw, 720px); }
+    .header { display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px; gap:12px; }
+    .title { font-weight: 700; font-size: 20px; }
+    .controls { display:flex; gap:10px; align-items:center; flex-wrap: wrap; }
+    .btn { padding: 8px 12px; border: 1px solid #ddd; border-radius: 10px; background:#fafafa; cursor:pointer; }
+    .btn:active { transform: translateY(1px); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(var(--min-size), 1fr));
+      gap: var(--gap);
+      user-select: none;
+    }
+    .cell {
+      aspect-ratio: 1 / 1; /* keeps squares responsive */
+      border-radius: 12px;
+      background: var(--unchecked);
+      transition: background .2s ease, transform .08s ease;
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,0.04);
+      cursor: pointer;
+      position: relative;
+    }
+    .cell:hover { transform: translateY(-1px); }
+    .cell.checked { background: var(--checked); }
+    .muted { color:#555; font-size: 13px; margin-top:10px; }
+    .log { margin-top: 10px; font-size: 13px; line-height: 1.45; color:#222; }
+    .badge { display:inline-block; padding:2px 8px; border-radius:999px; background:#f2f2f2; font-size:12px; margin-right:6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div class="title">Reverse List Highlighter – Preview</div>
+      <div class="controls">
+        <label>Blocks:
+          <select id="blockCount">
+            <option value="9">9</option>
+            <option value="12">12</option>
+            <option value="16" selected>16</option>
+            <option value="20">20</option>
+            <option value="25">25</option>
+          </select>
+        </label>
+        <button class="btn" id="resetBtn">Reset</button>
+      </div>
+    </div>
+
+    <div id="grid" class="grid" aria-label="Interactive grid of selectable blocks"></div>
+    <div class="muted">Tip: Hover <em>or</em> click a block to check it. Once all are checked, they will auto-uncheck in the reverse order after 2 seconds.</div>
+    <div id="log" class="log" aria-live="polite"></div>
+  </div>
+
+  <script>
+    const grid = document.getElementById('grid');
+    const resetBtn = document.getElementById('resetBtn');
+    const blockCountSelect = document.getElementById('blockCount');
+    const logEl = document.getElementById('log');
+
+    let total = parseInt(blockCountSelect.value, 10);
+    let order = [];          // order of first-time checks (stores indices)
+    let cells = [];          // Node references
+    let locked = false;      // locks interactions during reverse uncheck
+    let reverseTimer = null; // setTimeout reference
+
+    function log(text) {
+      logEl.innerHTML = text;
+    }
+
+    function buildGrid(count) {
+      // Cleanup any pending timers
+      clearTimeout(reverseTimer);
+      locked = false;
+      order = [];
+      grid.innerHTML = '';
+      cells = [];
+
+      for (let i = 0; i < count; i++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        cell.setAttribute('role', 'button');
+        cell.setAttribute('tabindex', '0');
+        cell.dataset.idx = String(i);
+
+        const handleCheck = () => {
+          if (locked || cell.classList.contains('checked')) return;
+          cell.classList.add('checked');
+          cell.setAttribute('aria-pressed', 'true');
+          order.push(i);
+          updateOrderLog();
+          if (order.length === count) scheduleReverse();
+        };
+
+        cell.addEventListener('mouseenter', handleCheck);
+        cell.addEventListener('click', handleCheck);
+        cell.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleCheck();
+          }
+        });
+
+        grid.appendChild(cell);
+        cells.push(cell);
+      }
+      updateOrderLog();
+    }
+
+    function updateOrderLog() {
+      if (order.length === 0) {
+        log('<span class="badge">Checked: 0</span>Start selecting blocks in any order.');
+        return;
+      }
+      const seq = order.map(n => n + 1).join(' → ');
+      log(`<span class="badge">Checked: ${order.length}</span>Sequence: ${seq}`);
+    }
+
+    function scheduleReverse() {
+      log(`<span class="badge">All checked</span>Reversing in 2s…`);
+      reverseTimer = setTimeout(reverseUncheck, 2000);
+    }
+
+    function reverseUncheck() {
+      locked = true;
+      // Copy to avoid mutating original order while iterating
+      const rev = order.slice().reverse();
+      let i = 0;
+
+      const step = () => {
+        if (i >= rev.length) {
+          // finished
+          locked = false;
+          order = [];
+          updateOrderLog();
+          return;
+        }
+        const idx = rev[i++];
+        const cell = cells[idx];
+        if (cell) {
+          cell.classList.remove('checked');
+          cell.setAttribute('aria-pressed', 'false');
+        }
+        setTimeout(step, 350); // cadence between unchecks
+      };
+
+      step();
+    }
+
+    // Controls
+    resetBtn.addEventListener('click', () => buildGrid(total));
+    blockCountSelect.addEventListener('change', (e) => {
+      total = parseInt(e.target.value, 10);
+      buildGrid(total);
+    });
+
+    // Init
+    buildGrid(total);
+  </script>
+</body>
+</html>
